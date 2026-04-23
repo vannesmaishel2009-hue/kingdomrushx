@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kingdom Rush: Fast Spacing Edition</title>
+    <style>
+        :root { --kr-gold: #ffd700; --kr-brown: #5d4037; --kr-dark: #2b1d1a; --kr-red: #d32f2f; --kr-purple: #9c27b0; --kr-cyan: #00ffff; }
+        body { margin: 0; background: #1a1a1a; font-family: 'Arial', sans-serif; color: #f2e2ba; overflow: hidden; display: flex; flex-direction: column; height: 100vh; user-select: none; }
+        
+        #lobby, #stage-select, #enemy-encyclopedia {
+            position: absolute; inset: 0; z-index: 100;
+            background: linear-gradient(rgba(0,0,0,0.8), rgba(0,0,0,0.8)), #2d5a27;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+        }
+
+        .title-card { font-size: 3rem; color: var(--kr-gold); text-shadow: 4px 4px #3e2723; margin-bottom: 20px; }
+        
+        .btn-main { 
+            padding: 12px 30px; font-size: 1.2rem; background: var(--kr-brown); color: white; 
+            border: 3px solid var(--kr-gold); border-radius: 10px; cursor: pointer; transition: 0.3s; margin: 5px;
+        }
+        .btn-main:hover { transform: scale(1.05); background: #795548; }
+
+        .stage-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; padding: 20px; }
+        .stage-node { 
+            width: 60px; height: 60px; background: var(--kr-brown); border: 3px solid var(--kr-gold);
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            font-weight: bold; cursor: pointer; transition: 0.2s;
+        }
+        .stage-node:hover { background: var(--kr-gold); color: var(--kr-dark); }
+
+        #enemy-encyclopedia { background: #2b1d1a; display: none; flex-direction: column; overflow-y: auto; padding: 40px 20px; }
+        .enemy-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 15px; width: 90%; max-width: 1000px; margin-bottom: 20px; }
+        .enemy-card { background: #3e2723; border: 2px solid var(--kr-gold); border-radius: 10px; padding: 15px; display: flex; align-items: center; gap: 15px; text-align: left; }
+        .enemy-icon { font-size: 2.5rem; }
+        .enemy-info h3 { margin: 0; color: var(--kr-gold); }
+        .enemy-stats { font-weight: bold; color: #4caf50; font-size: 0.75rem; }
+
+        #game-ui { position: absolute; top: 0; left: 0; right: 0; pointer-events: none; padding: 15px; display: none; justify-content: space-between; z-index: 10; }
+        .stat-group { display: flex; gap: 10px; pointer-events: auto; }
+        .stat-box { background: rgba(62, 39, 35, 0.9); border: 2px solid var(--kr-gold); padding: 5px 15px; border-radius: 8px; display: flex; align-items: center; gap: 8px; font-weight: bold; }
+        
+        #game-container { flex-grow: 1; position: relative; display: none; background: #2d5a27; overflow: hidden; }
+        canvas { display: block; margin: auto; }
+
+        .shop { background: var(--kr-dark); padding: 10px; display: none; justify-content: center; gap: 10px; border-top: 4px solid var(--kr-brown); z-index: 10; }
+        .btn-shop { padding: 10px 15px; cursor: pointer; border: 2px solid var(--kr-gold); background: var(--kr-brown); color: white; border-radius: 8px; font-weight: bold; font-size: 0.8rem; }
+        .btn-shop.active { background: var(--kr-gold); color: var(--kr-dark); }
+
+        #tower-menu { position: absolute; display: none; flex-direction: column; gap: 5px; z-index: 200; background: rgba(0,0,0,0.8); padding: 5px; border-radius: 5px; }
+        .btn-mini { font-size: 0.7rem; padding: 5px; cursor: pointer; border: 1px solid gold; color: white; background: #5d4037; border-radius: 3px; width: 80px; }
+        #speed-btn { background: #ff9800; color: black; border: 2px solid white; font-weight: bold; }
+        
+        #boss-warning { position: absolute; top: 20%; left: 50%; transform: translateX(-50%); background: rgba(211, 47, 47, 0.9); color: white; padding: 10px 20px; border: 2px solid gold; border-radius: 10px; font-weight: bold; display: none; z-index: 50; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <div id="lobby">
+        <h1 class="title-card">KINGDOM RUSH<br><small style="font-size: 1rem; color: #fff;">FAST PACED ACTION</small></h1>
+        <button class="btn-main" onclick="showStageSelect()">MULAI GAME</button>
+        <button class="btn-main" style="background: #455a64;" onclick="openEncyclopedia()">ENSIKLOPEDIA MUSUH</button>
+    </div>
+
+    <div id="enemy-encyclopedia">
+        <h2 style="color: var(--kr-gold);">BESTIARY</h2>
+        <div class="enemy-list" id="enemy-data-container"></div>
+        <button class="btn-main" onclick="closeEncyclopedia()">KEMBALI</button>
+    </div>
+
+    <div id="stage-select" style="display: none;">
+        <h2 style="color: var(--kr-gold);">PILIH STAGE</h2>
+        <div class="stage-grid" id="stage-grid"></div>
+        <button class="btn-main" onclick="backToLobby()">KEMBALI</button>
+    </div>
+
+    <div id="boss-warning">BOSS ABILITY ACTIVE!</div>
+
+    <div id="game-ui">
+        <div class="stat-group">
+            <div class="stat-box">❤️ <span id="hp-txt">20</span></div>
+            <div class="stat-box">💰 <span id="gold-txt">1000</span></div>
+            <button class="stat-box" id="speed-btn" style="pointer-events: auto;" onclick="toggleSpeed()">SPEED: 1x</button>
+        </div>
+        <div class="stat-box">⚔️ WAVE <span id="wave-txt">1/12</span></div>
+        <button class="btn-main" style="font-size: 0.7rem; padding: 5px 10px; pointer-events: auto;" onclick="quitToMenu()">QUIT</button>
+    </div>
+
+    <div id="tower-menu">
+        <button class="btn-mini" id="up-btn" onclick="upgradeSelectedTower()">UPGRADE</button>
+        <button class="btn-mini" style="background: #d32f2f;" onclick="sellSelectedTower()">JUAL</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+    </div>
+
+    <div class="shop" id="game-shop">
+        <button class="btn-shop active" id="btn-ARCHER" onclick="setTower('ARCHER', this)">🏹 ARCHER (70g)</button>
+        <button class="btn-shop" id="btn-MAGE" onclick="setTower('MAGE', this)">✨ MAGE (120g)</button>
+        <button class="btn-shop" id="btn-CANNON" onclick="setTower('CANNON', this)">💣 CANNON (150g)</button>
+        <button class="btn-shop" id="btn-TESLA" onclick="setTower('TESLA', this)">⚡ TESLA (200g)</button>
+    </div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const container = document.getElementById('game-container');
+
+// --- DATABASE MUSUH ---
+const ENEMY_DB = [
+    { name: "Goblin", img: "👺", hp: 60, spd: 2.2 },
+    { name: "Orc", img: "👹", hp: 160, spd: 1.2 },
+    { name: "Ogre", img: "🧟", hp: 700, spd: 0.6 },
+    { name: "Wolf", img: "🐺", hp: 50, spd: 3.2 },
+    { name: "Bat", img: "🦇", hp: 40, spd: 2.5 },
+    { name: "Spider", img: "🕷️", hp: 110, spd: 1.5 },
+    { name: "Bandit", img: "🥷", hp: 130, spd: 2.0 },
+    { name: "Juggernaut", img: "🌋", hp: 25000, spd: 0.32, boss: true, armor: 10, ability: "Earthquake" }, 
+    { name: "King Kong", img: "🦍", hp: 45000, spd: 0.42, boss: true, armor: 20, ability: "Call Reinforcements" } 
+];
+
+const TOWER_DATA = {
+    ARCHER: { cost: 70, range: 170, rate: 30, dmg: 16, type: 'ARCHER', bCol: '#ffd700' },
+    MAGE: { cost: 120, range: 210, rate: 70, dmg: 65, type: 'MAGE', bCol: '#00ffff' },
+    CANNON: { cost: 150, range: 190, rate: 100, dmg: 120, type: 'CANNON', bCol: '#ff5722', aoe: 70 },
+    TESLA: { cost: 200, range: 200, rate: 45, dmg: 50, type: 'TESLA', bCol: '#fff' }
+};
+
+let currentStage = 1, hp = 20, gold = 1000, wave = 1, frames = 0, maxWaves = 12, isPlaying = false, selectedType = 'ARCHER';
+let timeScale = 1, selectedTowerPoint = null, bossSpawned = false;
+let enemies = [], towers = [], bullets = [], decos = [], strategyPoints = [], roadPath = [];
+
+// --- SISTEM BERJARAK CEPAT (FAST SPACED QUEUE) ---
+let spawnQueue = [];
+let nextSpawnTimer = 0;
+
+function prepareWave(waveNum) {
+    spawnQueue = [];
+    let squadCount = 2 + Math.floor(waveNum / 3); 
+    
+    for(let s=0; s < squadCount; s++) {
+        let typeIdx = Math.floor(Math.random() * Math.min(ENEMY_DB.length - 2, waveNum + 1));
+        let type = ENEMY_DB[typeIdx];
+        let squadSize = 3 + Math.floor(Math.random() * 3);
+
+        for(let i=0; i < squadSize; i++) {
+            spawnQueue.push({
+                data: {
+                    ...type,
+                    hp: type.hp * (1 + waveNum * 0.15),
+                    m: type.hp * (1 + waveNum * 0.15),
+                    gz: 45 + waveNum * 2
+                },
+                // CEPAT & BERJARAK: Jeda antar individu (dipangkas sedikit agar lebih cepat muncul)
+                delay: 45 + Math.random() * 40 
+            });
+        }
+        
+        // Jeda antar Squad (dipangkas agar wave terasa lebih padat)
+        if(s < squadCount - 1) {
+            spawnQueue[spawnQueue.length - 1].delay = 150 + Math.random() * 100;
+        }
+    }
+}
+
+// --- VISUAL TOWER ---
+function drawTower(t) {
+    const x = t.x, y = t.y;
+    const isStunned = t.stunTimer > 0;
+    if (t.type === 'ARCHER') {
+        ctx.fillStyle = "#795548"; ctx.fillRect(x - 20, y - 10, 40, 10); ctx.fillRect(x - 18, y - 45, 36, 35);
+        ctx.fillStyle = "#a1887f"; for (let i = 0; i < 4; i++) ctx.fillRect(x - 22 + (i * 12), y - 52, 8, 8);
+        ctx.fillStyle = "white"; ctx.beginPath(); ctx.arc(x, y - 28, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "red"; ctx.beginPath(); ctx.arc(x, y - 28, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#fff"; ctx.font = "20px Arial"; ctx.fillText("🏹", x - 13, y - 37); ctx.fillText("🏹", x + 1, y - 37);
+    } else if (t.type === 'MAGE') {
+        ctx.fillStyle = "#607d8b"; ctx.beginPath();
+        for (let i = 0; i < 6; i++) { const angle = (Math.PI / 3) * i + (Math.PI/6); ctx.lineTo(x + 22 * Math.cos(angle), y - 10 + 22 * Math.sin(angle)); }
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#455a64"; ctx.fillRect(x - 18, y - 40, 36, 30);
+        ctx.strokeStyle = "#00ffff"; ctx.lineWidth = 1; ctx.beginPath();
+        ctx.moveTo(x - 20, y - 30); ctx.lineTo(x - 15, y - 25); ctx.lineTo(x - 20, y - 20); ctx.stroke();
+        ctx.moveTo(x + 20, y - 30); ctx.lineTo(x + 15, y - 25); ctx.lineTo(x + 20, y - 20); ctx.stroke();
+        ctx.fillStyle = "#fff"; ctx.font = "20px Arial"; ctx.fillText("🧙", x - 6, y - 32);
+        ctx.strokeStyle = "#9c27b0"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y - 38, 15, 0, Math.PI * 2); ctx.stroke();
+    } else if (t.type === 'CANNON') {
+        ctx.fillStyle = "#37474f"; ctx.fillRect(x - 22, y - 15, 44, 15); ctx.fillStyle = "#212121"; ctx.fillRect(x - 15, y - 45, 30, 35);
+        ctx.fillStyle = "gold"; ctx.beginPath(); ctx.arc(x, y - 28, 8, 0, Math.PI * 2); ctx.fill();
+    } else {
+        ctx.fillStyle = "#455a64"; ctx.fillRect(x-18, y-35, 36, 35);
+        ctx.fillStyle="#fff"; ctx.font="18px Arial"; ctx.fillText("⚡", x-10, y-12);
+    }
+    if(isStunned) {
+        ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(x-20, y-55, 40, 55);
+        ctx.fillStyle = "yellow"; ctx.font = "bold 10px Arial"; ctx.fillText("STUNNED!", x-22, y-60);
+    }
+    ctx.fillStyle="gold"; ctx.font="bold 12px Arial"; ctx.fillText("Lv"+t.lv, x-10, y-38);
+}
+
+// --- UPDATE LOOP ---
+function update() {
+    if(!isPlaying) return;
+    for(let s=0; s < timeScale; s++) {
+        frames++;
+        
+        // WAVE LEBIH CEPAT (700 frame, sebelumnya 1500)
+        if(frames % 700 === 0 && wave < maxWaves) {
+            wave++;
+            prepareWave(wave);
+        }
+
+        // Spawn dari Antrian (Mengecek timer jeda)
+        if(spawnQueue.length > 0 && nextSpawnTimer <= 0) {
+            let nextEnemy = spawnQueue.shift();
+            enemies.push({ 
+                x: roadPath[0].x * canvas.width, 
+                y: roadPath[0].y * canvas.height, 
+                pIdx: 0, 
+                ...nextEnemy.data 
+            });
+            nextSpawnTimer = nextEnemy.delay;
+        }
+        if(nextSpawnTimer > 0) nextSpawnTimer--;
+
+        // Boss Logic
+        if(wave === 12 && !bossSpawned && spawnQueue.length === 0 && enemies.length === 0) {
+            let bossData = currentStage === 4 ? ENEMY_DB[7] : (currentStage === 8 ? ENEMY_DB[8] : null);
+            if(bossData) { 
+                enemies.push({ 
+                    x: roadPath[0].x * canvas.width, y: roadPath[0].y * canvas.height, 
+                    pIdx: 0, hp: bossData.hp, m: bossData.hp, spd: bossData.spd, img: bossData.img, 
+                    gz: 2000, isBoss: true, armor: bossData.armor, ability: bossData.ability, abilityCD: 150 
+                }); 
+                bossSpawned = true; 
+            }
+        }
+
+        enemies.forEach((e, i) => {
+            if(e.isBoss) {
+                if(e.abilityCD > 0) e.abilityCD--;
+                else {
+                    if(e.ability === "Earthquake") {
+                        towers.forEach(t => { if(Math.hypot(t.x - e.x, t.y - e.y) < 280) t.stunTimer = 180; });
+                        showBossWarning("EARTHQUAKE: Towers Stunned!");
+                    } else if (e.ability === "Call Reinforcements") {
+                        for(let j=0; j<4; j++) enemies.push({ x: e.x - (j*50), y: e.y, pIdx: e.pIdx, hp: 200, m: 200, spd: 3.5, img: "🐺", gz: 15 });
+                        showBossWarning("PRIMAL ROAR: Wolf Pack Summoned!");
+                    }
+                    e.abilityCD = 400; 
+                }
+            }
+
+            if(e.hp <= 0) { gold += e.gz; if(e.isBoss) { alert("VICTORY! BOSS DEFEATED!"); quitToMenu(); } enemies.splice(i, 1); return; }
+            let target = roadPath[e.pIdx + 1];
+            if(!target) { hp--; enemies.splice(i,1); return; }
+            let tx = target.x * canvas.width, ty = target.y * canvas.height;
+            let d = Math.hypot(tx-e.x, ty-e.y);
+            if(d < 5) e.pIdx++;
+            else { e.x += ((tx-e.x)/d)*e.spd; e.y += ((ty-e.y)/d)*e.spd; }
+        });
+
+        towers.forEach(t => {
+            if(t.stunTimer > 0) { t.stunTimer--; return; }
+            if(t.cd > 0) t.cd--;
+            else {
+                let target = enemies.find(e => Math.hypot(e.x - t.x, e.y - t.y) < t.range);
+                if(target) { bullets.push({x: t.x, y: t.y-25, target: target, dmg: t.dmg, c: t.bCol, aoe: t.aoe}); t.cd = t.rate; }
+            }
+        });
+
+        bullets.forEach((b, i) => {
+            let d = Math.hypot(b.target.x - b.x, b.target.y - b.y);
+            if(d < 15 || !enemies.includes(b.target)) {
+                let finalDmg = b.dmg;
+                if(b.target && b.target.isBoss) finalDmg = Math.max(5, b.dmg - b.target.armor);
+                if(b.aoe) {
+                    enemies.forEach(e => { 
+                        if(Math.hypot(e.x - b.x, e.y - b.y) < b.aoe) {
+                            let aoeDmg = e.isBoss ? Math.max(5, b.dmg - e.armor) : b.dmg;
+                            e.hp -= aoeDmg; 
+                        }
+                    });
+                } else if(b.target) b.target.hp -= finalDmg;
+                bullets.splice(i,1);
+            } else { b.x += (b.target.x - b.x)/d*16; b.y += (b.target.y - b.y)/d*16; }
+        });
+    }
+    document.getElementById('hp-txt').innerText = hp;
+    document.getElementById('gold-txt').innerText = gold;
+    document.getElementById('wave-txt').innerText = `${wave}/${maxWaves}`;
+    if(hp <= 0) { alert("GAME OVER!"); quitToMenu(); }
+}
+
+function showBossWarning(msg) {
+    const el = document.getElementById('boss-warning');
+    el.innerText = msg; el.style.display = 'block';
+    setTimeout(() => el.style.display = 'none', 2000);
+}
+
+function draw() {
+    ctx.fillStyle = "#2d5a27"; ctx.fillRect(0,0,canvas.width,canvas.height);
+    decos.forEach(d => { ctx.font = d.s+"px Arial"; ctx.fillText(d.img, d.x*canvas.width, d.y*canvas.height); });
+    ctx.strokeStyle = "#8b7355"; ctx.lineWidth = 45; ctx.lineJoin = "round"; ctx.lineCap = "round";
+    ctx.beginPath(); roadPath.forEach((p, i) => i===0?ctx.moveTo(p.x*canvas.width, p.y*canvas.height):ctx.lineTo(p.x*canvas.width, p.y*canvas.height)); ctx.stroke();
+    strategyPoints.forEach(p => { if(!p.tower) { ctx.fillStyle = "rgba(255,255,255,0.3)"; ctx.beginPath(); ctx.arc(p.x, p.y, 20, 0, Math.PI*2); ctx.fill(); ctx.fillStyle = "#fff"; ctx.font = "14px Arial"; ctx.fillText("🔨", p.x-7, p.y+5); } });
+    towers.forEach(drawTower);
+    enemies.forEach(e => {
+        ctx.font = (e.isBoss ? "60px" : "26px") + " Arial"; ctx.fillText(e.img, e.x-15, e.y+10);
+        ctx.fillStyle = "black"; ctx.fillRect(e.x-35, e.y-45, 70, 8);
+        ctx.fillStyle = e.isBoss ? "#ff0000" : "#00ff00"; ctx.fillRect(e.x-35, e.y-45, (e.hp/e.m)*70, 8);
+        if(e.isBoss) { 
+            ctx.fillStyle = "white"; ctx.font = "bold 12px Arial"; ctx.fillText(Math.floor(e.hp) + " / " + e.m, e.x-30, e.y-50);
+        }
+    });
+    bullets.forEach(b => { ctx.fillStyle = b.c; ctx.beginPath(); ctx.arc(b.x, b.y, b.aoe?7:5, 0, Math.PI*2); ctx.fill(); });
+}
+
+// --- CONTROLS ---
+window.showStageSelect = function() {
+    document.getElementById('lobby').style.display = 'none';
+    document.getElementById('stage-select').style.display = 'flex';
+    const grid = document.getElementById('stage-grid');
+    grid.innerHTML = '';
+    for(let i=1; i<=8; i++) {
+        const node = document.createElement('div');
+        node.className = 'stage-node'; node.innerText = i;
+        node.onclick = () => startGame(i);
+        grid.appendChild(node);
+    }
+}
+window.openEncyclopedia = function() {
+    const container = document.getElementById('enemy-data-container');
+    container.innerHTML = '';
+    ENEMY_DB.forEach(e => {
+        const card = document.createElement('div');
+        card.className = `enemy-card ${e.boss ? 'boss-card' : ''}`;
+        card.innerHTML = `<div class="enemy-icon">${e.img}</div><div class="enemy-info"><h3>${e.name}</h3><div class="enemy-stats">HP: ${e.hp} | Spd: ${e.spd}</div></div>`;
+        container.appendChild(card);
+    });
+    document.getElementById('enemy-encyclopedia').style.display = 'flex';
+}
+window.closeEncyclopedia = function() { document.getElementById('enemy-encyclopedia').style.display = 'none'; }
+window.backToLobby = function() { document.getElementById('stage-select').style.display = 'none'; document.getElementById('lobby').style.display = 'flex'; }
+function toggleSpeed() { timeScale = timeScale === 1 ? 2 : 1; document.getElementById('speed-btn').innerText = `SPEED: ${timeScale}x`; }
+function upgradeSelectedTower() { if(selectedTowerPoint && selectedTowerPoint.tower && selectedTowerPoint.tower.lv < 4) { let cost = Math.floor(selectedTowerPoint.tower.cost * 0.95); if(gold >= cost) { gold -= cost; let t = selectedTowerPoint.tower; t.lv++; t.range += 30; t.dmg *= 1.75; t.rate = Math.max(7, t.rate - 6); hideTowerMenu(); } } }
+function sellSelectedTower() { if(selectedTowerPoint) { gold += Math.floor(selectedTowerPoint.tower.cost * 0.5); towers = towers.filter(tw => tw !== selectedTowerPoint.tower); selectedTowerPoint.tower = null; hideTowerMenu(); } }
+function hideTowerMenu() { document.getElementById('tower-menu').style.display = 'none'; selectedTowerPoint = null; }
+function setTower(type, el) { selectedType = type; document.querySelectorAll('.btn-shop').forEach(b => b.classList.remove('active')); el.classList.add('active'); }
+function resize() { canvas.width = container.clientWidth; canvas.height = container.clientHeight; }
+function animate() { if(isPlaying) { update(); draw(); requestAnimationFrame(animate); } }
+function quitToMenu() { isPlaying = false; document.getElementById('game-container').style.display = 'none'; document.getElementById('game-ui').style.display = 'none'; document.getElementById('game-shop').style.display = 'none'; document.getElementById('lobby').style.display = 'flex'; hideTowerMenu(); }
+
+function startGame(id) { 
+    currentStage = id; isPlaying = true; hp = 20; gold = 1000; wave = 1; frames = 0; timeScale = 1; 
+    enemies = []; towers = []; bullets = []; bossSpawned = false; 
+    spawnQueue = []; nextSpawnTimer = 0;
+    document.getElementById('stage-select').style.display = 'none'; 
+    document.getElementById('game-container').style.display = 'block'; 
+    document.getElementById('game-ui').style.display = 'flex'; 
+    document.getElementById('game-shop').style.display = 'flex'; 
+    resize(); initMap(id); prepareWave(1); animate(); 
+}
+
+function initMap(id) {
+    decos = [];
+    for(let i=0; i<40; i++) decos.push({x: Math.random(), y: Math.random(), img: ['🌲','🪨','🌿'][Math.floor(Math.random()*3)], s: 15+Math.random()*20});
+    roadPath = [{x:-0.1, y:0.5}, {x:0.2, y:0.5}, {x:0.2, y:0.2 + (id*0.04)}, {x:0.7, y:0.2 + (id*0.04)}, {x:0.7, y:0.8}, {x:0.9, y:0.8}, {x:1.1, y:0.8}];
+    const w = canvas.width, h = canvas.height;
+    const roadY = 0.2 + (id*0.04);
+    strategyPoints = [{x: 0.1, y: 0.4}, {x: 0.1, y: 0.6}, {x: 0.28, y: roadY - 0.08}, {x: 0.45, y: roadY + 0.08}, {x: 0.62, y: roadY + 0.15}, {x: 0.78, y: 0.5}, {x: 0.62, y: 0.88}, {x: 0.82, y: 0.72}].map(p => ({x: p.x * w, y: p.y * h, tower: null}));
+}
+
+canvas.addEventListener('mousedown', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left, y = e.clientY - rect.top;
+    let found = false;
+    strategyPoints.forEach(p => {
+        if(Math.hypot(p.x - x, p.y - y) < 30) {
+            found = true;
+            if(!p.tower) {
+                if(gold >= TOWER_DATA[selectedType].cost) {
+                    const t = {x: p.x, y: p.y, ...TOWER_DATA[selectedType], lv: 1, cd: 0, type: selectedType, cost: TOWER_DATA[selectedType].cost, stunTimer: 0};
+                    p.tower = t; towers.push(t); gold -= t.cost; hideTowerMenu();
+                }
+            } else {
+                selectedTowerPoint = p;
+                const menu = document.getElementById('tower-menu');
+                menu.style.display = 'flex'; menu.style.left = e.clientX + 'px'; menu.style.top = e.clientY + 'px';
+                document.getElementById('up-btn').innerText = p.tower.lv < 4 ? `UP Lv${p.tower.lv+1} (${Math.floor(p.tower.cost*0.95)}g)` : "MAX LVL";
+            }
+        }
+    });
+    if(!found) hideTowerMenu();
+});
+window.addEventListener('resize', resize);
+</script>
+</body>
+</html>
